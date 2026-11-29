@@ -285,6 +285,8 @@ func newTestModel(stub *StubSource) Model {
 	m := NewModel(stub)
 	m.width = 120
 	m.height = 40
+	m.startupVolumeDone = true
+	m.volume = 50
 	m.layoutResize()
 	return m
 }

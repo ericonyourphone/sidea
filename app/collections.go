@@ -210,6 +210,8 @@ func (m *Model) openRow(t source.Track) (tea.Cmd, bool) {
 		m.shuffleOn = true
 		m.modeHoldUntil = time.Now().Add(volumeHold)
 		return m.shufflePlay(t.URI), true
+	case t.ID == playTopSongsRowID:
+		return m.playTopSongs(), true
 	case t.AlbumID != "":
 		m.pushNav()
 		m.tracklist.SetLoading(t.Name)

@@ -557,6 +557,28 @@ func (m Model) playTrack(trackURI, contextURI string) tea.Cmd {
 	})
 }
 
+func (m Model) playTopSongs() tea.Cmd {
+	tracks := m.artistTopTracks
+	if len(tracks) == 0 {
+		return nil
+	}
+	src := m.source
+	ctx := m.ctx
+	first := tracks[0]
+	rest := tracks[1:]
+	return deviceAware(func() tea.Msg {
+		if err := src.PlayTrackDirect(ctx, first.URI); err != nil {
+			return trackErrorMsg{err}
+		}
+		for _, t := range rest {
+			if err := src.AddToQueue(ctx, t.ID); err != nil {
+				return trackErrorMsg{err}
+			}
+		}
+		return controlDoneMsg{}
+	})
+}
+
 func (m Model) controlCmd(fn func(context.Context) error) tea.Cmd {
 	ctx := m.ctx
 	return deviceAware(func() tea.Msg {

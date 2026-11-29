@@ -1081,6 +1081,7 @@ func formatArtistInfo(page *source.ArtistPage) string {
 const (
 	playArtistRowID    = "artist:play"
 	shuffleArtistRowID = "artist:shuffle"
+	playTopSongsRowID  = "artist:playtop"
 )
 
 func buildArtistTrackList(page *source.ArtistPage) []source.Track {
@@ -1093,6 +1094,11 @@ func buildArtistTrackList(page *source.ArtistPage) []source.Track {
 			source.Track{ID: playArtistRowID, URI: uri, Name: "▶  Play " + page.Name, IsAlbumRow: true},
 			source.Track{ID: shuffleArtistRowID, URI: uri, Name: "⇄  Shuffle", IsAlbumRow: true},
 		)
+		if len(page.Tracks) > 1 {
+			tracks = append(tracks,
+				source.Track{ID: playTopSongsRowID, URI: uri, Name: "▶  Play Top Songs", IsAlbumRow: true},
+			)
+		}
 	}
 	tracks = append(tracks, page.Tracks...)
 

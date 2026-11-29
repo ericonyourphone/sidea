@@ -304,6 +304,7 @@ type Model struct {
 	playbackContextURI string // URI of the playlist/album the current track plays from
 	pendingJumpTrackID string // track to jump to once its context finishes loading
 	playlists          []source.Playlist
+	artistTopTracks    []source.Track
 	volume             int
 	shuffleOn          bool
 	repeatMode         source.RepeatMode
@@ -425,10 +426,11 @@ type Model struct {
 	// The volume display (volumeShow): a change is in flight from a press
 	// until Spotify accepts the newest level; volumeAccepted is the last
 	// level it accepted; volumeGlow counts the glow's fade down.
-	volumeInFlight bool
-	volumeAccepted int
-	volumeGlow     int
-	volumeGlowID   int
+	volumeInFlight   bool
+	volumeAccepted   int
+	volumeGlow       int
+	volumeGlowID     int
+	startupVolumeDone bool
 	// modeHoldUntil does the same for shuffle and repeat after S / r.
 	modeHoldUntil time.Time
 	// refreshPending counts post-control re-polls still scheduled, so a burst
@@ -457,7 +459,7 @@ func NewModel(src source.RichSource) Model {
 		progressTicking:     true, // Init schedules the first tick
 		keys:                DefaultKeyMap(),
 		albumart:            NewAlbumArt(),
-		volume:              50,
+		volume:              100,
 		repeatMode:          source.RepeatOff,
 		trackCache:          make(map[string]cachedPlaylist),
 		restrictedPlaylists: make(map[string]bool),
@@ -721,6 +723,22 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.repeatMode = msg.repeatMode
 		}
 		var cmds []tea.Cmd
+		if !m.startupVolumeDone {
+			m.startupVolumeDone = true
+			m.volume = 100
+			m.volumeHoldUntil = time.Now().Add(volumeSentHold)
+			m.volumeSent = true
+			m.volumeLast, m.volumeLastSet = 100, true
+			src := m.source
+			ctx := m.ctx
+			gen := m.volumeGen
+			cmds = append(cmds, func() tea.Msg {
+				if err := src.SetVolume(ctx, 100); err != nil {
+					return volumeFailedMsg{gen, err}
+				}
+				return volumeSetMsg{100, gen}
+			})
+		}
 		if msg.track != nil {
 			m.tracklist.SetNowPlaying(msg.track.ID)
 			switch d := msg.track.DeviceName; {
@@ -1028,6 +1046,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case artistPageLoadedMsg:
 		if msg.page != nil {
 			m.pagination = nil
+			m.artistTopTracks = msg.page.Tracks
 			tracks := buildArtistTrackList(msg.page)
 			m.tracklist.SetTracks(tracks, msg.page.Name, "")
 			if len(msg.page.Tracks) == 0 {
