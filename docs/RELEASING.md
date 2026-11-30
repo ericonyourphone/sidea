@@ -63,3 +63,10 @@ The release workflow pins GoReleaser and the action revisions. When updating
 them, run configuration validation and the manual snapshot workflow before
 tagging another release. `brews` is a deprecated GoReleaser publisher retained
 for compatibility with the existing formula-based Homebrew installation.
+
+If the release and its assets already exist but package updates failed, use
+Actions → Recover package updates → Run workflow and enter the existing tag.
+This verifies the six published archives against their release checksums and
+updates only the Homebrew and Scoop files. It does not replace release assets.
+Correct the package token permissions first. Re-running the full publishing
+job after assets exist will fail with `already_exists` upload errors.
