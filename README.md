@@ -195,3 +195,8 @@ interface and native audio spectrum work added on November 10, 2026.
 See [LICENSE](LICENSE) and [attribution](UPSTREAM.md).
 
 Side A is not an official Spotify app.
+
+## Releasing
+
+See [the release guide](docs/RELEASING.md) for the one-time publishing setup,
+validation, and version-tag commands that publish binaries and package updates.
