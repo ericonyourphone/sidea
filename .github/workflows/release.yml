@@ -16,7 +16,8 @@ concurrency:
 jobs:
   validate:
     name: Test and validate release
-    runs-on: macos-latest
+    # Use the Intel pool to avoid macOS ARM hosted-runner capacity delays.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - name: Check out source and tags
