@@ -18,6 +18,7 @@ type searchSource struct {
 	stub
 	queries                      []string
 	playedURI, artistID, albumID string
+	playedContext                string
 	err                          error
 }
 
@@ -27,10 +28,15 @@ func (s *searchSource) Search(_ context.Context, q string) (*source.SearchResult
 		return nil, s.err
 	}
 	return &source.SearchResults{
-		Tracks:  []source.Track{{ID: "song", URI: "spotify:track:song", Name: "First Song", Artist: "An Artist"}},
-		Artists: []source.SearchArtist{{ID: "artist", Name: "An Artist"}},
-		Albums:  []source.SearchAlbum{{ID: "album", Name: "An Album", Artist: "An Artist"}},
+		Playlists: []source.SearchPlaylist{{ID: "this-is", URI: "spotify:playlist:this-is", Name: "This Is An Artist", Owner: "Spotify"}},
+		Tracks:    []source.Track{{ID: "song", URI: "spotify:track:song", Name: "First Song", Artist: "An Artist"}},
+		Artists:   []source.SearchArtist{{ID: "artist", Name: "An Artist"}},
+		Albums:    []source.SearchAlbum{{ID: "album", Name: "An Album", Artist: "An Artist"}},
 	}, nil
+}
+func (s *searchSource) PlayTrack(_ context.Context, uri, track string) error {
+	s.playedContext = uri
+	return s.err
 }
 func (s *searchSource) PlayTrackDirect(_ context.Context, uri string) error {
 	s.playedURI = uri
@@ -112,6 +118,10 @@ func TestSearchTabKeyboardAndMouse(t *testing.T) {
 	m, _ = send(m, "tab")
 	if m.searchTab != searchAlbums {
 		t.Fatal("Tab did not select Albums")
+	}
+	m, _ = send(m, "tab")
+	if m.searchTab != searchPlaylists {
+		t.Fatal("Tab did not select Playlists")
 	}
 	m, _ = send(m, "tab")
 	if m.searchTab != searchArtists {
@@ -200,5 +210,66 @@ func TestSearchCooldownDoesNotIssueRequest(t *testing.T) {
 	}
 	if len(src.queries) != 1 || m.searchError == nil {
 		t.Fatal("missing cooldown explanation")
+	}
+}
+
+func TestSearchPlaylistTabVisibleAndPlaysContext(t *testing.T) {
+	m, src := searchFixture(t)
+	if !strings.Contains(m.searchView(), "Playlists (1)") {
+		t.Fatal("playlist tab missing from active search screen")
+	}
+	m, _ = send(m, "tab")
+	m, _ = send(m, "tab")
+	if m.searchTab != searchPlaylists {
+		t.Fatal("playlist tab unreachable")
+	}
+	if !strings.Contains(m.searchView(), "This Is An Artist") || !strings.Contains(m.searchView(), "Spotify") {
+		t.Fatal("playlist title or owner missing")
+	}
+	m, cmd := send(m, "enter")
+	if cmd == nil || !m.searchOpen {
+		t.Fatal("playlist did not start playback")
+	}
+	msg := cmd().(actionMsg)
+	if msg.err != nil || src.playedContext != "spotify:playlist:this-is" {
+		t.Fatalf("wrong playlist: %q, %v", src.playedContext, msg.err)
+	}
+}
+
+func TestSearchEmptyPlaylistTabStillVisible(t *testing.T) {
+	m, _ := searchFixture(t)
+	m.searchResults.Playlists = nil
+	if !strings.Contains(m.searchView(), "Playlists (0)") {
+		t.Fatal("empty playlist tab hidden")
+	}
+	m.searchTab = searchPlaylists
+	if !strings.Contains(m.searchView(), "No results in this category") {
+		t.Fatal("missing empty state")
+	}
+}
+
+func TestSearchPlaylistTabFitsNarrowTerminalAndMouse(t *testing.T) {
+	m, src := searchFixture(t)
+	m.width = 60
+	tabs, zones := m.searchTabs()
+	if len(tabs) != 4 || !strings.Contains(m.searchView(), "Playlists") {
+		t.Fatal("playlist tab hidden on narrow terminal")
+	}
+	z := zones[searchPlaylists]
+	b := m.searchBounds()
+	if z.x+z.w > b.x+b.w-1 {
+		t.Fatal("playlist tab extends beyond popup")
+	}
+	updated, _ := m.Update(tea.MouseMsg{X: z.x + 2, Y: z.y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m = updated.(Model)
+	if m.searchTab != searchPlaylists {
+		t.Fatal("playlist tab mouse click missed")
+	}
+	updated, cmd := m.Update(tea.MouseMsg{X: b.x + 5, Y: b.y + 5, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if !updated.(Model).actionBusy || cmd == nil {
+		t.Fatal("playlist result click did not play")
+	}
+	if msg := cmd().(actionMsg); msg.err != nil || src.playedContext != "spotify:playlist:this-is" {
+		t.Fatal("wrong playlist playback", msg.err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -457,7 +458,7 @@ func (p *PlayerSource) LikedTracksPage(ctx context.Context, offset, limit int) (
 }
 
 func (p *PlayerSource) Search(ctx context.Context, query string) (*source.SearchResults, error) {
-	result, err := p.client.Search(ctx, query, spotifyapi.SearchTypeTrack|spotifyapi.SearchTypeArtist|spotifyapi.SearchTypeAlbum, spotifyapi.Limit(10))
+	result, err := p.client.Search(ctx, query, spotifyapi.SearchTypeTrack|spotifyapi.SearchTypeArtist|spotifyapi.SearchTypeAlbum|spotifyapi.SearchTypePlaylist, spotifyapi.Limit(10))
 	if err != nil {
 		return nil, err
 	}
@@ -495,6 +496,18 @@ func (p *PlayerSource) Search(ctx context.Context, query string) (*source.Search
 		}
 	}
 
+	if result.Playlists != nil {
+		for _, pl := range result.Playlists.Playlists {
+			if pl.ID == "" {
+				continue
+			}
+			sr.Playlists = append(sr.Playlists, source.SearchPlaylist{ID: string(pl.ID), URI: string(pl.URI), Name: pl.Name, Owner: pl.Owner.DisplayName})
+		}
+		sort.SliceStable(sr.Playlists, func(i, j int) bool {
+			isThisIs := func(p source.SearchPlaylist) bool { return strings.HasPrefix(strings.ToLower(p.Name), "this is ") }
+			return isThisIs(sr.Playlists[i]) && !isThisIs(sr.Playlists[j])
+		})
+	}
 	return sr, nil
 }
 

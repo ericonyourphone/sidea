@@ -15,6 +15,8 @@ const (
 	searchArtists = iota
 	searchSongs
 	searchAlbums
+	searchPlaylists
+	searchTabCount
 )
 
 type searchMsg struct {
@@ -33,7 +35,7 @@ func (m *Model) openSearch() tea.Cmd {
 	m.searchError = nil
 	m.searchLoading = false
 	m.searchQuery = ""
-	m.searchIndex = [3]int{}
+	m.searchIndex = [searchTabCount]int{}
 	m.search.SetValue("")
 	m.search.Prompt = "Search: "
 	m.search.Width = max(10, m.searchBounds().w-13)
@@ -62,7 +64,7 @@ func (m *Model) submitSearch() tea.Cmd {
 	m.searchLoading = true
 	m.searchError = nil
 	m.searchResults = nil
-	m.searchIndex = [3]int{}
+	m.searchIndex = [searchTabCount]int{}
 	m.searchEditing = false
 	m.search.Blur()
 	src, ctx := m.src, m.ctx
@@ -83,6 +85,8 @@ func (m Model) searchCount(tab int) int {
 		return len(r.Tracks)
 	case searchAlbums:
 		return len(r.Albums)
+	case searchPlaylists:
+		return len(r.Playlists)
 	}
 	return 0
 }
@@ -118,9 +122,9 @@ func (m *Model) searchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.searchEditing = true
 		return *m, m.search.Focus()
 	case "tab", "right", "l":
-		m.searchTab = (m.searchTab + 1) % 3
+		m.searchTab = (m.searchTab + 1) % searchTabCount
 	case "shift+tab", "left", "h":
-		m.searchTab = (m.searchTab + 2) % 3
+		m.searchTab = (m.searchTab + searchTabCount - 1) % searchTabCount
 	case "up", "k":
 		m.searchMove(-1)
 	case "down", "j":
@@ -144,6 +148,13 @@ func (m *Model) openSearchResult() tea.Cmd {
 	i := m.searchIndex[m.searchTab]
 	r := m.searchResults
 	switch m.searchTab {
+	case searchPlaylists:
+		playlist := r.Playlists[i]
+		uri := playlist.URI
+		if uri == "" {
+			uri = "spotify:playlist:" + playlist.ID
+		}
+		return m.act(func(ctx context.Context) error { return m.src.PlayTrack(ctx, uri, "") })
 	case searchSongs:
 		track := r.Tracks[i]
 		uri := track.URI
@@ -190,12 +201,15 @@ func (m Model) searchBounds() bounds {
 func (m Model) searchListHeight() int { return max(1, m.searchBounds().h-9) }
 func (m Model) searchTabs() ([]string, []bounds) {
 	b := m.searchBounds()
-	names := []string{"Artists", "Songs", "Albums"}
-	tabs := make([]string, 3)
-	zones := make([]bounds, 3)
+	names := []string{"Artists", "Songs", "Albums", "Playlists"}
+	tabs := make([]string, searchTabCount)
+	zones := make([]bounds, searchTabCount)
 	x := b.x + 2
 	for i, name := range names {
 		text := fmt.Sprintf(" %s (%d) ", name, m.searchCount(i))
+		if b.w < 70 {
+			text = " " + name + " "
+		}
 		zones[i] = bounds{x, b.y + 3, len(text), 1}
 		x += len(text) + 1
 		if m.searchTab == i {
@@ -227,7 +241,7 @@ func (m Model) searchView() string {
 			rows[5] = " " + dim(label(m.searchError.Error(), w))
 		}
 	case m.searchResults == nil:
-		rows[4] = " " + dim("Type an artist, song, or album, then Enter.")
+		rows[4] = " " + dim("Type an artist, song, album, or playlist, then Enter.")
 	case count == 0:
 		rows[4] = " " + dim("No results in this category.")
 	default:
@@ -242,6 +256,9 @@ func (m Model) searchView() string {
 				t := m.searchResults.Tracks[i]
 				title = t.Name
 				detail = t.Artist
+			case searchPlaylists:
+				p := m.searchResults.Playlists[i]
+				title, detail = p.Name, p.Owner
 			case searchAlbums:
 				a := m.searchResults.Albums[i]
 				title = a.Name
@@ -261,7 +278,7 @@ func (m Model) searchView() string {
 		}
 	}
 	hint := "Tab category · ↑/↓ select · Enter open · / edit · Esc close"
-	if m.searchTab == searchSongs {
+	if m.searchTab == searchSongs || m.searchTab == searchPlaylists {
 		hint = "Tab category · ↑/↓ select · Enter play · / edit · Esc close"
 	}
 	if m.searchEditing {

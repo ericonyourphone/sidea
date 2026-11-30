@@ -164,10 +164,18 @@ type SearchAlbum struct {
 	ImageURL string
 }
 
+type SearchPlaylist struct {
+	ID    string
+	URI   string
+	Name  string
+	Owner string
+}
+
 type SearchResults struct {
-	Tracks  []Track
-	Artists []SearchArtist
-	Albums  []SearchAlbum
+	Tracks    []Track
+	Artists   []SearchArtist
+	Albums    []SearchAlbum
+	Playlists []SearchPlaylist
 }
 
 // LyricLine is a single line of lyrics. For synced lyrics, Time is the offset

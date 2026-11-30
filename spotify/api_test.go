@@ -1820,3 +1820,22 @@ func TestPlaylistWithoutEmbeddedItemsUsesItemsEndpoint(t *testing.T) {
 		t.Fatalf("got %v %d %d, want one track from /items", err, total, len(tracks))
 	}
 }
+
+func TestSearchPlaylistResults(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Query().Get("type"), "playlist") {
+			t.Error("playlist search type missing")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"playlists":{"items":[null,{"id":"other","name":"Artist Mix"},{"id":"this","uri":"spotify:playlist:this","name":"This Is Artist","owner":{"display_name":"Spotify"}}]}}`)
+	}))
+	defer server.Close()
+	p := newTestPlayerSourceWithClient(server.URL)
+	results, err := p.Search(context.Background(), "Artist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results.Playlists) != 2 || results.Playlists[0].ID != "this" || results.Playlists[0].Owner != "Spotify" || results.Playlists[0].URI != "spotify:playlist:this" {
+		t.Fatalf("unexpected playlists: %+v", results.Playlists)
+	}
+}

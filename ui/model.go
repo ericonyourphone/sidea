@@ -62,7 +62,7 @@ type Model struct {
 	searchError                              error
 	searchQuery                              string
 	searchGeneration, searchTab              int
-	searchIndex                              [3]int
+	searchIndex                              [searchTabCount]int
 	collectionErr                            error
 	src                                      source.RichSource
 	opts                                     app.Options

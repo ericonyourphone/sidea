@@ -112,7 +112,7 @@ or endpoints are available. Side A surfaces those errors in the status line.
 | + / - | Spotify playback volume |
 | M | Play through Side A on this Mac |
 | D | Pick a Spotify device |
-| / | Open search for artists, songs, and albums |
+| / | Open search for artists, songs, albums, and playlists |
 | a | Add selected track to the Spotify queue |
 | Q or Escape | Return to Up next |
 | t | Cycle themes |
@@ -132,11 +132,14 @@ a library collection starts playback in that collection where supported.
 Liked songs, playlists, and saved albums can be browsed; playlist and liked
 song pages load as you approach the bottom of the loaded list.
 
-Search opens a centered popup with Artists, Songs, and Albums tabs.
-Type a query and press Enter, then use Tab or left/right to switch result
-types and up/down to select. Enter plays a song or opens the artist/album
-in the song pane. Click tabs or results with the mouse. Press / to edit
-the query and Escape to close, preserving the library/queue behind it.
+Search opens a centered popup with Artists, Songs, Albums, and Playlists tabs.
+Type an artist's name or “This Is” plus their name and press Enter to search.
+Use Tab or left/right to switch categories, then up/down to select.
+Matching “This Is” playlists appear first among returned playlists, with
+owners shown beside their titles. Enter plays the selected song or playlist,
+or opens an artist/album. Press / to edit the query and Escape to close.
+Playlist playback uses Spotify's playlist context rather than fetching
+individual artist top tracks. Spotify may still restrict discovery or playback.
 The popup displays Spotify’s first page of results in each category.
 
 A wide terminal (110 columns or more) shows library, cassette, and songs

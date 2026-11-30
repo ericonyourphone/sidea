@@ -382,7 +382,7 @@ func (m Model) footer() string {
 }
 
 func (m Model) helpView() string {
-	lines := []string{" SIDE A · a cassette for your Spotify", "", " Tab / h / l     Switch between library and songs", " j/k or arrows   Move selection", " Enter           Open library item / play selected song", " Space           Play / pause", " n / p           Next / previous", " [ / ]           Seek backward / forward 5 seconds", " + / -           Adjust Spotify volume", " M               Listen through Side A on this Mac", " D               Choose a Spotify device", " /               Search artists, songs, and albums", " a               Add selected track to queue", " Q / Esc         Return to Up next", " t               Cycle color themes", " :theme <name>   Choose a theme by name", " q / Ctrl+C      Quit", "", " ? / Esc         Close help"}
+	lines := []string{" SIDE A · a cassette for your Spotify", "", " Tab / h / l     Switch between library and songs", " j/k or arrows   Move selection", " Enter           Open library item / play selected song", " Space           Play / pause", " n / p           Next / previous", " [ / ]           Seek backward / forward 5 seconds", " + / -           Adjust Spotify volume", " M               Listen through Side A on this Mac", " D               Choose a Spotify device", " /               Search artists, songs, albums, playlists", " a               Add selected track to queue", " Q / Esc         Return to Up next", " t               Cycle color themes", " :theme <name>   Choose a theme by name", " q / Ctrl+C      Quit", "", " ? / Esc         Close help"}
 	return box("HELP", lines, bounds{w: m.width, h: m.height}, true)
 }
 func (m Model) deviceView() string {
