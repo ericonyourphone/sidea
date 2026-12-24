@@ -132,6 +132,13 @@ a library collection starts playback in that collection where supported.
 Liked songs, playlists, and saved albums can be browsed; playlist and liked
 song pages load as you approach the bottom of the loaded list.
 
+An artist page starts with **Play Top Songs**, which plays the artist's first
+top song and queues the rest. It appears when Spotify provides at least two
+top songs; some developer apps are refused that list.
+
+Side A sets Spotify's volume to 100% once per launch, when it first sees an
+active playback. Changing the volume before then cancels it.
+
 Search opens a centered popup with Artists, Songs, Albums, and Playlists tabs.
 Type an artist's name or “This Is” plus their name and press Enter to search.
 Use Tab or left/right to switch categories, then up/down to select.
@@ -180,9 +187,8 @@ network. Add `--color` to include true-color terminal escapes.
 controls, and system media controls. `app/` supplies shared onboarding and
 theme support; `ui/` contains the current interface.
 
-The optional GitHub Actions check is provided in `ci/github-actions.yml`.
-To enable it, move it to `.github/workflows/ci.yml` using a GitHub login
-with permission to manage workflows.
+GitHub Actions runs the race tests, vet, and build on every push and pull
+request (`.github/workflows/ci.yml`).
 
 Side A is an early development project. `SIDEA_LOG=/path/to/log sidea`
 enables diagnostic logging. Log files can contain listening history and
