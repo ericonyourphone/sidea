@@ -132,6 +132,13 @@ a library collection starts playback in that collection where supported.
 Liked songs, playlists, and saved albums can be browsed; playlist and liked
 song pages load as you approach the bottom of the loaded list.
 
+An artist page starts with **Play Top Songs**, which plays the artist's first
+top song and queues the rest. It appears when Spotify provides at least two
+top songs; some developer apps are refused that list.
+
+Side A sets Spotify's volume to 100% once per launch, when it first sees an
+active playback. Changing the volume before then cancels it.
+
 Search opens a centered popup with Artists, Songs, Albums, and Playlists tabs.
 Type an artist's name or “This Is” plus their name and press Enter to search.
 Use Tab or left/right to switch categories, then up/down to select.
