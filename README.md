@@ -187,9 +187,8 @@ network. Add `--color` to include true-color terminal escapes.
 controls, and system media controls. `app/` supplies shared onboarding and
 theme support; `ui/` contains the current interface.
 
-The optional GitHub Actions check is provided in `ci/github-actions.yml`.
-To enable it, move it to `.github/workflows/ci.yml` using a GitHub login
-with permission to manage workflows.
+GitHub Actions runs the race tests, vet, and build on every push and pull
+request (`.github/workflows/ci.yml`).
 
 Side A is an early development project. `SIDEA_LOG=/path/to/log sidea`
 enables diagnostic logging. Log files can contain listening history and
