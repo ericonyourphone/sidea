@@ -382,12 +382,42 @@ func (m Model) footer() string {
 }
 
 func (m Model) helpView() string {
-	lines := []string{" SIDE A · a cassette for your Spotify", "", " Tab / h / l     Switch between library and songs", " j/k or arrows   Move selection", " Enter           Open library item / play selected song", " Space           Play / pause", " n / p           Next / previous", " [ / ]           Seek backward / forward 5 seconds", " + / -           Adjust Spotify volume", " M               Listen through Side A on this Mac", " D               Choose a Spotify device", " /               Search artists, songs, albums, playlists", " a               Add selected track to queue", " Q / Esc         Return to Up next", " t               Cycle color themes", " :theme <name>   Choose a theme by name", " q / Ctrl+C      Quit", "", " ? / Esc         Close help"}
+	inner := max(1, m.height-2)
+	lines := []string{
+		" SIDE A · a cassette for your Spotify",
+		" Tab / h / l     Switch between library and songs",
+		" j/k or arrows   Move selection",
+		" Enter           Open library item / play selected song",
+		" Space           Play / pause",
+		" n / p           Next / previous",
+		" [ / ]           Seek backward / forward 5 seconds",
+		" + / -           Adjust Spotify volume",
+		" M               Listen through Side A on this Mac",
+		" D               Choose a Spotify device",
+		" /               Search artists, songs, albums, playlists",
+		" a               Add selected track to queue",
+		" Q / Esc         Return to Up next",
+		" t               Cycle color themes",
+		" :theme <name>   Choose a theme by name",
+		" q / Ctrl+C      Quit",
+		" ? / Esc         Close help",
+	}
+	if len(lines) > inner {
+		lines = lines[:inner]
+	}
 	return box("HELP", lines, bounds{w: m.width, h: m.height}, true)
 }
 func (m Model) deviceView() string {
 	rows := []string{" Pick a device and press Enter", ""}
-	for i, d := range m.devices {
+	inner := max(1, m.height-2)
+	listHeight := max(1, inner-len(rows))
+	start := max(0, m.deviceIndex-listHeight+1)
+	if start > max(0, len(m.devices)-listHeight) {
+		start = max(0, len(m.devices)-listHeight)
+	}
+	end := min(len(m.devices), start+listHeight)
+	for i := start; i < end; i++ {
+		d := m.devices[i]
 		prefix := "   "
 		if i == m.deviceIndex {
 			prefix = " > "

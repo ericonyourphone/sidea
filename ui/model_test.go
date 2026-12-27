@@ -147,7 +147,14 @@ func TestThemesAndCommandEntry(t *testing.T) {
 		t.Fatal("command entry did not open")
 	}
 	m.search.SetValue("theme nord")
-	m, _ = send(m, "enter")
+	var cmd tea.Cmd
+	m, cmd = send(m, "enter")
+	if cmd == nil {
+		t.Fatal("theme command did not return save cmd")
+	}
+	if msg := cmd().(themeSavedMsg); msg.err != nil {
+		t.Fatalf("theme save failed: %v", msg.err)
+	}
 	if saved != "nord" || app.CurrentPalette() != app.Themes["nord"] {
 		t.Fatal("theme command did not persist/apply")
 	}

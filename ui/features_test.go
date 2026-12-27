@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -285,5 +286,33 @@ func TestUpdateMsgSetsNewVersion(t *testing.T) {
 	}
 	if !strings.Contains(m.notice, "0.2.0") {
 		t.Fatalf("notice = %q, want version mention", m.notice)
+	}
+}
+
+func TestHelpAndDeviceViewsFitMinimumHeight(t *testing.T) {
+	m, _ := launched()
+	m.width, m.height = 60, 20
+	if got := m.helpView(); !strings.Contains(got, "Close help") {
+		t.Fatalf("help view clipped Close help at 60x20:\n%s", got)
+	}
+	for i := 0; i < 25; i++ {
+		m.devices = append(m.devices, source.Device{ID: "d", Name: "Device " + string(rune('A'+i))})
+	}
+	m.deviceIndex = 24
+	if got := m.deviceView(); !strings.Contains(got, "Device Y") {
+		t.Fatalf("device view did not scroll to selected device:\n%s", got)
+	}
+}
+
+func TestCooldownBlocksDevicesAndAlbumOpen(t *testing.T) {
+	m, _ := launched()
+	m.cooldown = time.Now().Add(time.Minute)
+	if _, cmd := send(m, "D"); cmd != nil {
+		t.Fatal("D bypassed rate-limit cooldown")
+	}
+	m.browsing = true
+	m.rows = []row{{albumID: "alb1", track: source.Track{Name: "Album"}}}
+	if cmd := m.openRow(); cmd != nil {
+		t.Fatal("album open bypassed rate-limit cooldown")
 	}
 }

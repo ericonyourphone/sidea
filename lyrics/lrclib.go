@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -26,6 +27,7 @@ const (
 	// lrclib asks clients to identify themselves with a descriptive User-Agent.
 	userAgent     = "sidea (https://github.com/ericonyourphone/sidea)"
 	maxCacheSize  = 100
+	maxBodyBytes  = 2 << 20 // 2 MiB
 	requestExpiry = 10 * time.Second
 )
 
@@ -59,9 +61,9 @@ type Client struct {
 }
 
 type call struct {
-	wg  sync.WaitGroup
-	val *source.Lyrics
-	err error
+	done chan struct{}
+	val  *source.Lyrics
+	err  error
 }
 
 // New returns a Client backed by lrclib.net.
@@ -97,17 +99,20 @@ func (c *Client) Get(ctx context.Context, track source.Track) (*source.Lyrics, e
 	}
 	if existing, ok := c.inflight[key]; ok {
 		c.mu.Unlock()
-		existing.wg.Wait()
-		return existing.val, existing.err
+		select {
+		case <-existing.done:
+			return existing.val, existing.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	cl := &call{}
-	cl.wg.Add(1)
+	cl := &call{done: make(chan struct{})}
 	c.inflight[key] = cl
 	c.mu.Unlock()
 
 	// Release waiters and clear the inflight entry even if fetch panics, so a
 	// panic fails loudly (it still propagates) instead of wedging every caller
-	// for this key on wg.Wait() forever. Only successful results are cached.
+	// for this key forever. Only successful results are cached.
 	defer func() {
 		c.mu.Lock()
 		delete(c.inflight, key)
@@ -121,10 +126,17 @@ func (c *Client) Get(ctx context.Context, track source.Track) (*source.Lyrics, e
 			}
 		}
 		c.mu.Unlock()
-		cl.wg.Done()
+		close(cl.done)
 	}()
 
-	cl.val, cl.err = c.fetch(ctx, track)
+	// Detach from the leader's cancellation so one caller skipping away doesn't
+	// abort another waiter sharing this singleflight request.
+	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestExpiry)
+	defer cancel()
+	cl.val, cl.err = c.fetch(fetchCtx, track)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	return cl.val, cl.err
 }
 
@@ -168,7 +180,10 @@ func (c *Client) fetch(ctx context.Context, track source.Track) (*source.Lyrics,
 	}
 
 	var body lrclibResponse
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBodyBytes)).Decode(&body); err != nil {
+		if ctx.Err() != nil || passing(err) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, fmt.Errorf("lrclib decode: %w", err)
+		}
 		// Not lrclib's JSON: often a proxy's "blocked" page, served as 200.
 		return nil, fmt.Errorf("%w: lrclib decode: %w", ErrUnreachable, err)
 	}

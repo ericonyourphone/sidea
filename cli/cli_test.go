@@ -539,6 +539,10 @@ func TestParseDuration(t *testing.T) {
 		{"1:15", 75 * time.Second, true},
 		{"1:00:01", 3601 * time.Second, true},
 		{"1:2:3:4", 0, false},
+		{"1:99", 0, false},
+		{"1:02:60", 0, false},
+		{"99999999999999999999", 0, false},
+		{"+5", 0, false},
 		{"-5", 0, false},
 		{"a", 0, false},
 	} {
@@ -554,5 +558,27 @@ func TestErrorsFromSource(t *testing.T) {
 	code, _, e := run(t, s, "status")
 	if code != ExitError || !strings.Contains(e, "boom") {
 		t.Errorf("code=%d err=%q", code, e)
+	}
+}
+
+func TestMediumReviewRegressions(t *testing.T) {
+	// Uppercase device ID matches exactly.
+	s := &stub{devices: []source.Device{{ID: "ABC-123", Name: "Living Room"}}}
+	if code, _, e := run(t, s, "device", "ABC-123"); code != ExitOK || len(s.calls) != 1 || s.calls[0] != "transfer ABC-123" {
+		t.Errorf("device uppercase ID: code=%d err=%q calls=%v", code, e, s.calls)
+	}
+
+	// Bad like argument fails before any API call.
+	called := false
+	s2 := &stub{stateFn: func() (*source.PlaybackState, error) { called = true; return nil, nil }}
+	if code, _, _ := run(t, s2, "like", "bogus"); code != ExitUsage || called {
+		t.Errorf("like bogus: code=%d called=%v", code, called)
+	}
+
+	// Double/mixed signs are rejected by seek and vol.
+	for _, args := range [][]string{{"seek", "--30"}, {"seek", "++10"}, {"seek", "+-10"}, {"vol", "+-10"}, {"vol", "--5"}} {
+		if code, _, _ := run(t, &stub{}, args...); code != ExitUsage {
+			t.Errorf("%v: code=%d, want %d", args, code, ExitUsage)
+		}
 	}
 }

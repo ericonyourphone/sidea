@@ -195,8 +195,12 @@ func main() {
 		code = run()
 	} else {
 		// On macOS the media controls need the main thread's event loop, so
-		// the TUI runs beside it.
-		code = media.RunMain(run)
+		// the TUI runs beside it and media.RunMain exits directly from fn.
+		code = media.RunMain(func() int {
+			c := run()
+			cleanup()
+			return c
+		})
 	}
 	cleanup()
 	os.Exit(code) //nolint:gocritic // cleanup called above

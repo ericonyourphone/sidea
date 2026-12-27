@@ -23,32 +23,35 @@ type spectrumOutput struct {
 }
 
 var nativeAudio struct {
-	once sync.Once
-	ctx  *oto.Context
-	err  error
+	mu    sync.Mutex
+	ctx   *oto.Context
+	ready chan struct{}
 }
 
 // Oto supports only one context per process; reuse it if the local player
-// restarts after a connection error or the user changes devices.
+// restarts after a connection error or the user changes devices. Keep a
+// timed-out context around so retries wait on it rather than creating a
+// second oto context (which oto forbids).
 func newNativePlayer(reader io.Reader) (pcmPlayer, error) {
-	nativeAudio.once.Do(func() {
-		var ready chan struct{}
-		nativeAudio.ctx, ready, nativeAudio.err = oto.NewContext(&oto.NewContextOptions{
+	nativeAudio.mu.Lock()
+	defer nativeAudio.mu.Unlock()
+	if nativeAudio.ctx == nil {
+		ctx, ready, err := oto.NewContext(&oto.NewContextOptions{
 			SampleRate: spectrum.SampleRate, ChannelCount: 2, Format: oto.FormatSignedInt16LE,
 			BufferSize: 50 * time.Millisecond,
 		})
-		if nativeAudio.err != nil {
-			return
+		if err != nil {
+			return nil, err
 		}
+		nativeAudio.ctx, nativeAudio.ready = ctx, ready
+	}
+	if nativeAudio.ready != nil {
 		select {
-		case <-ready:
-			nativeAudio.err = nativeAudio.ctx.Err()
+		case <-nativeAudio.ready:
+			nativeAudio.ready = nil
 		case <-time.After(5 * time.Second):
-			nativeAudio.err = fmt.Errorf("audio device initialization timed out")
+			return nil, fmt.Errorf("audio device initialization timed out")
 		}
-	})
-	if nativeAudio.err != nil {
-		return nil, nativeAudio.err
 	}
 	if err := nativeAudio.ctx.Err(); err != nil {
 		return nil, err

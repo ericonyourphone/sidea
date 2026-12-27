@@ -209,3 +209,34 @@ func TestTimeoutIsNotABlock(t *testing.T) {
 		t.Errorf("err = %v; a timeout shouldn't count as unreachable", err)
 	}
 }
+
+func TestSingleflightWaiterRespectsContext(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+		_, _ = w.Write([]byte(`{"plainLyrics":"hello"}`))
+	}))
+	defer srv.Close()
+	c := New()
+	c.baseURL = srv.URL
+	track := source.Track{ID: "sf", Name: "Song", Artist: "A"}
+
+	leaderDone := make(chan error, 1)
+	go func() {
+		_, err := c.Get(context.Background(), track)
+		leaderDone <- err
+	}()
+	<-started
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.Get(ctx, track); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled waiter got %v, want context.Canceled", err)
+	}
+	close(release)
+	if err := <-leaderDone; err != nil {
+		t.Fatalf("leader got %v, want nil", err)
+	}
+}

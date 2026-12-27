@@ -46,6 +46,7 @@ type devicesMsg struct {
 	err     error
 }
 type updateMsg struct{ version string }
+type themeSavedMsg struct{ err error }
 
 type row struct {
 	track   source.Track
@@ -254,6 +255,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return m, nil
+	case themeSavedMsg:
+		if msg.err != nil {
+			m.failure(msg.err)
+		}
+		return m, nil
 	case stateMsg:
 		m.polling = false
 		if msg.err != nil {
@@ -315,8 +321,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			current = m.track.ID
 		}
 		if current != msg.key {
-			m.queueLoading = true
-			return m, m.fetchQueue()
+			if time.Now().After(m.cooldown) {
+				m.queueLoading = true
+				return m, m.fetchQueue()
+			}
+			return m, nil
 		}
 		m.queue = msg.tracks
 		m.queueAt = time.Now()
@@ -460,13 +469,10 @@ func (m *Model) setTheme(name string) tea.Cmd {
 		return nil
 	}
 	app.ApplyTheme(p)
-	if m.opts.SaveTheme != nil {
-		if err = m.opts.SaveTheme(name); err != nil {
-			m.failure(err)
-			return nil
-		}
-	}
 	m.notify("Theme: " + name)
+	if save := m.opts.SaveTheme; save != nil {
+		return func() tea.Msg { return themeSavedMsg{save(name)} }
+	}
 	return nil
 }
 func (m *Model) local() tea.Cmd {
@@ -571,6 +577,9 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "M":
 		return *m, m.local()
 	case "D":
+		if time.Now().Before(m.cooldown) {
+			return *m, nil
+		}
 		return *m, func() tea.Msg { d, e := m.src.Devices(m.ctx); return devicesMsg{d, e} }
 	case "t":
 		return *m, m.theme()
@@ -755,6 +764,9 @@ func (m *Model) openRow() tea.Cmd {
 		return m.playTopSongs()
 	}
 	if r.albumID != "" {
+		if time.Now().Before(m.cooldown) {
+			return nil
+		}
 		m.generation++
 		m.collectionErr = nil
 		m.collectionID = "album:" + r.albumID

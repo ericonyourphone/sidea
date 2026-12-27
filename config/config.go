@@ -142,31 +142,43 @@ func Save(cfg Config) error {
 }
 
 func loadFrom(path string) (Config, error) {
+	c, _, _, err := loadWithRaw(path)
+	return c, err
+}
+
+func loadWithRaw(path string) (Config, map[string]json.RawMessage, bool, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return Config{}, nil
+			return Config{}, map[string]json.RawMessage{}, false, nil
 		}
-		return Config{}, fmt.Errorf("read config: %w", err)
+		return Config{}, nil, false, fmt.Errorf("read config: %w", err)
 	}
 	// An empty file (touch config.json), "null", or one saved by Windows
 	// Notepad with a byte-order mark is still a config, just an empty one.
 	data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	if len(data) == 0 || string(data) == "null" {
-		return Config{}, nil
+		return Config{}, map[string]json.RawMessage{}, false, nil
 	}
 	var c Config
 	if err := json.Unmarshal(data, &c); err != nil {
-		return Config{}, fmt.Errorf("unmarshal config: %w", err)
+		return Config{}, nil, false, fmt.Errorf("unmarshal config: %w", err)
 	}
-	return c, nil
+	raw := map[string]json.RawMessage{}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return Config{}, nil, false, fmt.Errorf("unmarshal config: %w", err)
+	}
+	if raw == nil {
+		raw = map[string]json.RawMessage{}
+	}
+	return c, raw, true, nil
 }
 
 func saveTo(path string, updates Config) error {
 	// Load existing config so we don't clobber fields the caller didn't set.
 	// A file that doesn't parse is the user's to fix: saving over it would
 	// throw away everything in it.
-	existing, err := loadFrom(path)
+	existing, raw, _, err := loadWithRaw(path)
 	if err != nil {
 		return fmt.Errorf("%w (fix or delete %s, then try again)", err, path)
 	}
@@ -175,7 +187,7 @@ func saveTo(path string, updates Config) error {
 	if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	data, err := marshalKeepingUnknown(path, merged)
+	data, err := marshalKeepingUnknown(raw, merged)
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}
@@ -215,41 +227,28 @@ func Clear(keys ...string) error {
 }
 
 func clearIn(path string, keys ...string) error {
-	if _, err := loadFrom(path); err != nil {
+	_, out, exists, err := loadWithRaw(path)
+	if err != nil {
 		return fmt.Errorf("%w (fix or delete %s, then try again)", err, path)
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	out := map[string]json.RawMessage{}
-	_ = json.Unmarshal(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), &out)
-	if out == nil {
+	if !exists {
 		return nil
 	}
 	for _, k := range keys {
 		delete(out, k)
 	}
-	data, err = json.MarshalIndent(out, "", "  ")
+	data, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}
 	return WriteFileAtomic(path, data)
 }
 
-// marshalKeepingUnknown encodes cfg over the keys already in the file at
-// path, so keys this version of sidea doesn't know (added by hand, or by a
+// marshalKeepingUnknown encodes cfg over the keys already read from the config
+// file, so keys this version of sidea doesn't know (added by hand, or by a
 // newer sidea) survive a save.
-func marshalKeepingUnknown(path string, cfg Config) ([]byte, error) {
-	out := map[string]json.RawMessage{}
-	if data, err := os.ReadFile(path); err == nil {
-		data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-		_ = json.Unmarshal(data, &out) // it parsed as a Config just now
-	}
-	if out == nil { // the file said null
+func marshalKeepingUnknown(out map[string]json.RawMessage, cfg Config) ([]byte, error) {
+	if out == nil {
 		out = map[string]json.RawMessage{}
 	}
 	known, err := json.Marshal(cfg)

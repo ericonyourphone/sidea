@@ -200,11 +200,14 @@ func (r *playerRunner) launch(ctx context.Context, src source.RichSource, p *tea
 
 // run starts librespot; r.mu must be held.
 func (r *playerRunner) run(p *tea.Program) {
-	s, err := player.Start(r.bin, r.dir, r.name, playerLog(), func(err error) {
+	logw, closeLog := playerLog()
+	s, err := player.Start(r.bin, r.dir, r.name, logw, func(err error) {
 		slog.Warn("player exited", "error", err)
+		closeLog()
 		p.Send(app.PlayerExitedMsg{Err: err})
 	})
 	if err != nil {
+		closeLog()
 		p.Send(app.PlayerExitedMsg{Err: err})
 		return
 	}
@@ -223,11 +226,12 @@ func (r *playerRunner) stop() {
 }
 
 // playerLog is where librespot's own log goes: the SIDEA_LOG file when set.
-func playerLog() io.Writer {
+func playerLog() (io.Writer, func()) {
 	if path := os.Getenv("SIDEA_LOG"); path != "" {
 		if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
-			return f
+			var once sync.Once
+			return f, func() { once.Do(func() { _ = f.Close() }) }
 		}
 	}
-	return io.Discard
+	return io.Discard, func() {}
 }

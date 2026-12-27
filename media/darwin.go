@@ -186,6 +186,11 @@ func (c *darwinController) Update(s State) {
 
 func (c *darwinController) apply() {
 	c.mu.Lock()
+	if c.closed {
+		c.pending = nil
+		c.mu.Unlock()
+		return
+	}
 	s := c.pending
 	c.pending = nil
 	c.mu.Unlock()
@@ -242,11 +247,17 @@ func (c *darwinController) apply() {
 func (c *darwinController) Close() {
 	c.mu.Lock()
 	c.closed = true
+	c.pending = nil
 	c.mu.Unlock()
 	onMain(func() {
 		info := objc.ID(objc.GetClass("MPNowPlayingInfoCenter")).Send(objc.RegisterName("defaultCenter"))
 		info.Send(objc.RegisterName("setNowPlayingInfo:"), objc.ID(0))
 		info.Send(objc.RegisterName("setPlaybackState:"), stateUnknown)
+		if c.artwork != 0 {
+			c.artwork.Send(objc.RegisterName("release"))
+			c.artwork = 0
+			c.artURL = ""
+		}
 	}, true)
 }
 

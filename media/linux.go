@@ -5,6 +5,7 @@ package media
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -39,6 +40,7 @@ type mprisController struct {
 	props *prop.Properties
 	done  chan struct{}
 	once  sync.Once
+	wg    sync.WaitGroup
 
 	mu      sync.Mutex
 	pos     time.Duration // at at
@@ -75,11 +77,34 @@ func (p mprisPlayerMethods) Stop() *dbus.Error      { p.onEvent(Event{Command: P
 func (p mprisPlayerMethods) Next() *dbus.Error      { p.onEvent(Event{Command: Next}); return nil }
 func (p mprisPlayerMethods) Previous() *dbus.Error  { p.onEvent(Event{Command: Previous}); return nil }
 
+// microsToDuration converts microseconds to a time.Duration, clamping overflow.
+func microsToDuration(us int64) time.Duration {
+	const maxUS = math.MaxInt64 / int64(time.Microsecond)
+	const minUS = math.MinInt64 / int64(time.Microsecond)
+	if us > maxUS {
+		return time.Duration(math.MaxInt64)
+	}
+	if us < minUS {
+		return time.Duration(math.MinInt64)
+	}
+	return time.Duration(us) * time.Microsecond
+}
+
 // SeekBy is MPRIS's Seek (exported under that name: Go reserves Seek for
 // io.Seeker): it moves by offset microseconds from the current position.
 func (p mprisPlayerMethods) SeekBy(offset int64) *dbus.Error {
-	to := p.c.position() + time.Duration(offset)*time.Microsecond
-	p.onEvent(Event{Command: Seek, Position: max(0, to)})
+	cur := p.c.position()
+	delta := microsToDuration(offset)
+	var to time.Duration
+	switch {
+	case delta > 0 && cur > math.MaxInt64-delta:
+		to = math.MaxInt64
+	case delta < 0 && cur < -delta:
+		to = 0
+	default:
+		to = max(0, cur+delta)
+	}
+	p.onEvent(Event{Command: Seek, Position: to})
 	return nil
 }
 
@@ -92,7 +117,7 @@ func (p mprisPlayerMethods) SetPosition(track dbus.ObjectPath, position int64) *
 	if track != current || position < 0 {
 		return nil
 	}
-	p.onEvent(Event{Command: Seek, Position: time.Duration(position) * time.Microsecond})
+	p.onEvent(Event{Command: Seek, Position: microsToDuration(position)})
 	return nil
 }
 
@@ -191,6 +216,7 @@ func start(onEvent func(Event)) (Controller, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("%w: couldn't take an MPRIS name", ErrUnsupported)
 	}
+	c.wg.Add(1)
 	go c.tick()
 	return c, nil
 }
@@ -198,6 +224,7 @@ func start(onEvent func(Event)) (Controller, error) {
 // tick keeps the Position property current while playing, for clients
 // that read it.
 func (c *mprisController) tick() {
+	defer c.wg.Done()
 	t := time.NewTicker(mprisTick)
 	defer t.Stop()
 	for {
@@ -313,7 +340,11 @@ func mprisMetadata(s State) map[string]dbus.Variant {
 
 func (c *mprisController) Close() {
 	c.once.Do(func() {
+		c.mu.Lock()
+		c.dead = true
+		c.mu.Unlock()
 		close(c.done)
+		c.wg.Wait()
 		_ = c.conn.Close()
 	})
 }

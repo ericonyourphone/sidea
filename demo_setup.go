@@ -31,7 +31,7 @@ func demoSetupDeps() (deps app.SetupDeps, cleanup func()) {
 		Player:      p,
 		OpenBrowser: func(string) error { return nil },
 		Copy:        func(string) error { return nil },
-	}, func() { _ = os.Remove(p.markerPath()) }
+	}, func() { p.cleanup() }
 }
 
 // demoLogin is approved in the browser a moment after it starts.
@@ -51,21 +51,37 @@ func (demoLogin) Wait(ctx context.Context) error {
 }
 
 // demoPlayer starts uninstalled; its "install" prints like a package manager
-// and leaves a marker file that counts as installed.
+// and leaves a marker file inside a private temp directory.
 type demoPlayer struct {
 	once   sync.Once
+	dir    string
 	marker string
 }
 
 func (p *demoPlayer) markerPath() string {
 	p.once.Do(func() {
-		p.marker = filepath.Join(os.TempDir(), fmt.Sprintf("sidea-demo-librespot-%d", os.Getpid()))
+		dir, err := os.MkdirTemp("", "sidea-demo-*")
+		if err != nil {
+			return
+		}
+		p.dir = dir
+		p.marker = filepath.Join(dir, "librespot-installed")
 	})
 	return p.marker
 }
 
+func (p *demoPlayer) cleanup() {
+	if p.dir != "" {
+		_ = os.RemoveAll(p.dir)
+	}
+}
+
 func (p *demoPlayer) Installed() bool {
-	_, err := os.Stat(p.markerPath())
+	marker := p.markerPath()
+	if marker == "" {
+		return false
+	}
+	_, err := os.Stat(marker)
 	return err == nil
 }
 

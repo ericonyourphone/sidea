@@ -154,7 +154,11 @@ func runAuthSetup(opts authOptions) int {
 		id = myauth.DefaultClientID
 	case opts.own:
 	case os.Getenv("SPOTIFY_CLIENT_ID") != "":
-		id = os.Getenv("SPOTIFY_CLIENT_ID")
+		var err error
+		if id, err = myauth.NormalizeClientID(os.Getenv("SPOTIFY_CLIENT_ID")); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
 		note = "Using the client ID in $SPOTIFY_CLIENT_ID."
 	case saved.ClientID != "" && saved.ClientID != myauth.DefaultClientID:
 		id = saved.ClientID

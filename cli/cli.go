@@ -417,8 +417,18 @@ func (r *Runner) seek(ctx context.Context, args []string) error {
 		return usageError(usage)
 	}
 	arg := args[0]
-	relative := strings.HasPrefix(arg, "+") || strings.HasPrefix(arg, "-")
-	d, err := parseDuration(strings.TrimLeft(arg, "+-"))
+	relative := false
+	neg := false
+	num := arg
+	if strings.HasPrefix(arg, "+") {
+		relative = true
+		num = arg[1:]
+	} else if strings.HasPrefix(arg, "-") {
+		relative = true
+		neg = true
+		num = arg[1:]
+	}
+	d, err := parseDuration(num)
 	if err != nil {
 		return usageError(usage)
 	}
@@ -431,7 +441,7 @@ func (r *Runner) seek(ctx context.Context, args []string) error {
 		if ps == nil || ps.Track == nil {
 			return errors.New("nothing is playing")
 		}
-		if strings.HasPrefix(arg, "-") {
+		if neg {
 			d = -d
 		}
 		target = ps.Track.Position + d
@@ -447,14 +457,27 @@ func (r *Runner) seek(ctx context.Context, args []string) error {
 
 // parseDuration accepts "90", "1:30" or "1:02:03".
 func parseDuration(s string) (time.Duration, error) {
+	if s == "" {
+		return 0, errors.New("bad duration")
+	}
 	parts := strings.Split(s, ":")
 	if len(parts) > 3 {
 		return 0, errors.New("bad duration")
 	}
-	total := 0
-	for _, p := range parts {
-		n, err := strconv.Atoi(p)
+	const maxSeconds = int64(^uint64(0)>>1) / int64(time.Second)
+	var total int64
+	for i, p := range parts {
+		if p == "" || (p[0] < '0' || p[0] > '9') {
+			return 0, errors.New("bad duration")
+		}
+		n, err := strconv.ParseInt(p, 10, 64)
 		if err != nil || n < 0 {
+			return 0, errors.New("bad duration")
+		}
+		if i > 0 && n >= 60 {
+			return 0, errors.New("bad duration")
+		}
+		if total > (maxSeconds-n)/60 {
 			return 0, errors.New("bad duration")
 		}
 		total = total*60 + n
@@ -468,11 +491,31 @@ func (r *Runner) vol(ctx context.Context, args []string) error {
 		return usageError(usage)
 	}
 	arg := args[0]
-	n, err := strconv.Atoi(strings.TrimPrefix(arg, "+"))
+	if arg == "" {
+		return usageError(usage)
+	}
+	relative := false
+	neg := false
+	num := arg
+	if strings.HasPrefix(arg, "+") {
+		relative = true
+		num = arg[1:]
+	} else if strings.HasPrefix(arg, "-") {
+		relative = true
+		neg = true
+		num = arg[1:]
+	}
+	if num == "" || num[0] < '0' || num[0] > '9' {
+		return usageError(usage)
+	}
+	n, err := strconv.Atoi(num)
 	if err != nil {
 		return usageError(usage)
 	}
-	if strings.HasPrefix(arg, "+") || strings.HasPrefix(arg, "-") {
+	if neg {
+		n = -n
+	}
+	if relative {
 		ps, perr := r.Src.CurrentPlayback(ctx)
 		if perr != nil {
 			return perr
@@ -540,6 +583,9 @@ func (r *Runner) repeat(ctx context.Context, args []string) error {
 
 func (r *Runner) like(ctx context.Context, args []string) error {
 	const usage = "like [on|off]"
+	if len(args) > 1 || (len(args) == 1 && args[0] != "on" && args[0] != "off") {
+		return usageError(usage)
+	}
 	ps, err := r.Src.CurrentPlayback(ctx)
 	if err != nil {
 		return err
@@ -555,9 +601,9 @@ func (r *Runner) like(ctx context.Context, args []string) error {
 	want := !saved
 	switch {
 	case len(args) == 0:
-	case len(args) == 1 && args[0] == "on":
+	case args[0] == "on":
 		want = true
-	case len(args) == 1 && args[0] == "off":
+	case args[0] == "off":
 		want = false
 	default:
 		return usageError(usage)
@@ -720,7 +766,8 @@ func (r *Runner) device(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return usageError("device <name|id>")
 	}
-	want := strings.ToLower(strings.Join(args, " "))
+	raw := strings.Join(args, " ")
+	want := strings.ToLower(raw)
 	devs, err := r.Src.Devices(ctx)
 	if err != nil {
 		return err
@@ -728,7 +775,7 @@ func (r *Runner) device(ctx context.Context, args []string) error {
 	var match *source.Device
 	for i := range devs {
 		d := &devs[i]
-		if d.ID == want || strings.ToLower(d.Name) == want {
+		if d.ID == raw || strings.ToLower(d.ID) == want || strings.ToLower(d.Name) == want {
 			match = d
 			break
 		}
