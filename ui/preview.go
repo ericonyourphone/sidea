@@ -14,6 +14,7 @@ func DemoPreview(src source.RichSource, width, height int, query ...string) stri
 	m := NewModel(src, app.Options{}).WithDemo()
 	defer m.cancel()
 	m.width, m.height = width, height
+	m.startupVolumeDone = true // its command would never run here
 	for _, cmd := range []tea.Cmd{m.fetchState(), m.fetchLibrary()} {
 		result, _ := m.Update(cmd())
 		m = result.(Model)

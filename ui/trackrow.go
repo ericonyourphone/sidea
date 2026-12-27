@@ -38,6 +38,9 @@ func (m Model) trackLine(r row, w int, selected, playing bool, number int) strin
 	if r.albumID != "" {
 		right = "album"
 	}
+	if r.topSongs {
+		right = "play"
+	}
 	nameW := max(1, w-4-len(right))
 	name := label(r.track.Name, nameW)
 	line := marker + fit(name, nameW) + " " + right

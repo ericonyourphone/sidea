@@ -49,6 +49,8 @@ type devicesMsg struct {
 type row struct {
 	track   source.Track
 	albumID string
+	// topSongs marks an artist page's Play Top Songs row, which has no track.
+	topSongs bool
 }
 type libraryItem struct{ name, id, uri string }
 type bounds struct{ x, y, w, h int }
@@ -71,6 +73,7 @@ type Model struct {
 	width, height                            int
 	track                                    *source.Track
 	volume                                   int
+	startupVolumeDone                        bool
 	pollAt                                   time.Time
 	pollPosition                             time.Duration
 	polling, queueLoading                    bool
@@ -253,6 +256,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.pollAt = time.Now()
 			}
 		}
+		var volume tea.Cmd
+		if msg.state != nil {
+			volume = m.startupVolume()
+		}
 		if m.opts.Media != nil {
 			state := media.State{Empty: m.track == nil}
 			if m.track != nil {
@@ -263,9 +270,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if !m.queueLoading && time.Now().After(m.cooldown) && (m.track != nil && m.track.ID != old || time.Since(m.queueAt) > 30*time.Second) {
 			m.queueLoading = true
-			return m, m.fetchQueue()
+			return m, tea.Batch(volume, m.fetchQueue())
 		}
-		return m, nil
+		return m, volume
 	case libraryMsg:
 		if msg.err != nil {
 			m.failure(msg.err)
@@ -377,6 +384,21 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// startupVolume raises Spotify to full volume once per launch, when the first
+// active playback is seen. It bypasses control so that a launch never moves
+// playback to another device.
+func (m *Model) startupVolume() tea.Cmd {
+	if m.startupVolumeDone || m.actionBusy || time.Now().Before(m.cooldown) {
+		return nil
+	}
+	m.startupVolumeDone = true
+	if m.volume == 100 {
+		return nil
+	}
+	m.actionBusy = true
+	src, ctx := m.src, m.ctx
+	return func() tea.Msg { return actionMsg{src.SetVolume(ctx, 100)} }
+}
 func (m *Model) toggle() tea.Cmd {
 	if m.track != nil && m.track.Playing {
 		return m.act(m.src.Pause)
@@ -577,7 +599,11 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if k == "-" {
 			volume = max(0, m.volume-5)
 		}
-		return *m, m.act(func(ctx context.Context) error { return m.src.SetVolume(ctx, volume) })
+		cmd := m.act(func(ctx context.Context) error { return m.src.SetVolume(ctx, volume) })
+		if cmd != nil {
+			m.startupVolumeDone = true // the listener's choice wins
+		}
+		return *m, cmd
 	case "a":
 		rows := m.visibleRows()
 		if !m.focusLibrary && m.rowIndex < len(rows) && rows[m.rowIndex].track.ID != "" {
@@ -652,6 +678,9 @@ func (m Model) fetchCollection(offset int) tea.Cmd {
 			if artist != nil {
 				title = artist.Name
 				uri = "spotify:artist:" + artist.ID
+				if len(artist.Tracks) > 1 {
+					rows = append(rows, row{track: source.Track{Name: "Play Top Songs"}, topSongs: true})
+				}
 				for _, t := range artist.Tracks {
 					rows = append(rows, row{track: t})
 				}
@@ -704,6 +733,9 @@ func (m *Model) openRow() tea.Cmd {
 		return nil
 	}
 	r := rows[m.rowIndex]
+	if r.topSongs {
+		return m.playTopSongs()
+	}
 	if r.albumID != "" {
 		m.generation++
 		m.collectionErr = nil
@@ -736,10 +768,46 @@ func (m *Model) openRow() tea.Cmd {
 	}
 	contextURI := m.contextURI
 	return m.act(func(ctx context.Context) error {
-		if contextURI != "" && m.collectionID != "liked" {
+		// Spotify can't start an artist context at a given track.
+		if contextURI != "" && m.collectionID != "liked" && !strings.HasPrefix(contextURI, "spotify:artist:") {
 			return m.src.PlayTrack(ctx, contextURI, uri)
 		}
 		return m.src.PlayTrackDirect(ctx, uri)
+	})
+}
+
+// playTopSongs plays the artist page's first song and queues the rest in order.
+func (m *Model) playTopSongs() tea.Cmd {
+	var tracks []source.Track
+	for _, r := range m.rows {
+		if !r.topSongs && r.albumID == "" {
+			tracks = append(tracks, r.track)
+		}
+	}
+	if len(tracks) == 0 {
+		return nil
+	}
+	// control may run this again after activating the local device: carry on
+	// from the song that failed instead of queueing earlier ones twice.
+	done := 0
+	return m.act(func(ctx context.Context) error {
+		for ; done < len(tracks); done++ {
+			t := tracks[done]
+			var err error
+			if done == 0 {
+				uri := t.URI
+				if uri == "" {
+					uri = "spotify:track:" + t.ID
+				}
+				err = m.src.PlayTrackDirect(ctx, uri)
+			} else {
+				err = m.src.AddToQueue(ctx, t.ID)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
