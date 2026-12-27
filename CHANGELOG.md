@@ -1,5 +1,26 @@
 # Side A changes
 
+## 0.1.2
+
+- Add **Play Top Songs** and once-per-launch 100% startup volume to the active
+  `ui/` interface (playing artist-page songs directly).
+- Add playlist search and playback to the search popup.
+- Enable GitHub Actions CI on every push and pull request and bump Go and
+  workflow dependencies.
+- Fix pagination command handling on `up`/`pgup`/wheel-up, wire `CheckUpdate`
+  and `NewVersion()` into `ui.Model`, scroll the device picker, fit help at
+  height 20, enforce rate-limit cooldowns, and save themes asynchronously.
+- Fix legacy `/playlists/{id}/tracks` JSON decoding and `*APIError` mapping in
+  `wrapPlayerError` for podcast episodes.
+- Fix `lyrics` body limits, `ErrUnreachable` classification, and singleflight
+  context isolation; retry readiness on timed-out native audio init.
+- Fix single-read config parsing, macOS/Linux media cleanup and shutdown races,
+  `SIDEA_LOG` FD cleanup, CLI argument/device lookup bugs, and onboarding
+  client ID validation/display.
+- Harden release automation: skip Homebrew/Scoop uploads for prereleases,
+  anchor Homebrew formula recovery updates, and drop publishing secrets from
+  snapshot validation.
+
 ## 0.1.0 development
 
 - Introduce a cassette terminal interface with a separate library, queue,
