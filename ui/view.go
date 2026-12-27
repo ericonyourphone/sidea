@@ -422,8 +422,7 @@ func (m *Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		m.focusLibrary = l.library.contains(msg.X, msg.Y)
 	}
 	if msg.Button == tea.MouseButtonWheelUp {
-		m.move(-1)
-		return *m, nil
+		return *m, m.move(-1)
 	}
 	if msg.Button == tea.MouseButtonWheelDown {
 		return *m, m.move(1)

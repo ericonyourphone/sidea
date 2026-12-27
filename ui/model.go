@@ -45,6 +45,7 @@ type devicesMsg struct {
 	devices []source.Device
 	err     error
 }
+type updateMsg struct{ version string }
 
 type row struct {
 	track   source.Track
@@ -100,7 +101,11 @@ type Model struct {
 	actionBusy                               bool
 	demo                                     bool
 	frame                                    int
+	newVersion                               string
 }
+
+// NewVersion returns a newer release found at launch by CheckUpdate, or "".
+func (m Model) NewVersion() string { return m.newVersion }
 
 func NewModel(src source.RichSource, opts app.Options) Model {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -113,7 +118,12 @@ func NewModel(src source.RichSource, opts app.Options) Model {
 }
 func (m Model) WithDemo() Model { m.demo = true; return m }
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchState(), m.fetchLibrary(), m.fetchQueue(), tick(), poll())
+	var cmds = []tea.Cmd{m.fetchState(), m.fetchLibrary(), m.fetchQueue(), tick(), poll()}
+	if m.opts.CheckUpdate != nil {
+		check := m.opts.CheckUpdate
+		cmds = append(cmds, func() tea.Msg { return updateMsg{check()} })
+	}
+	return tea.Batch(cmds...)
 }
 func tick() tea.Cmd {
 	return tea.Tick(40*time.Millisecond, func(t time.Time) tea.Msg { return tickMsg(t) })
@@ -236,6 +246,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, poll())
 	case refreshMsg:
 		return m, m.refresh()
+	case updateMsg:
+		if msg.version != "" {
+			m.newVersion = msg.version
+			if !m.opts.Settings.UpdateCheckOff && m.notice == "" {
+				m.notify("sidea " + msg.version + " is out")
+			}
+		}
+		return m, nil
 	case stateMsg:
 		m.polling = false
 		if msg.err != nil {
@@ -573,13 +591,13 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.focusLibrary = !m.focusLibrary
 		}
 	case "up", "k":
-		m.move(-1)
+		return *m, m.move(-1)
 	case "down", "j":
 		return *m, m.move(1)
 	case "pgdown", "ctrl+d":
 		return *m, m.move(8)
 	case "pgup", "ctrl+u":
-		m.move(-8)
+		return *m, m.move(-8)
 	case "enter":
 		if m.focusLibrary {
 			return *m, m.openLibrary()

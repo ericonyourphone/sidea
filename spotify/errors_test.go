@@ -26,6 +26,13 @@ func TestWrapPlayerError(t *testing.T) {
 		{"wrapped 404", fmt.Errorf("play: %w", spotifyapi.Error{Status: 404, Message: "x"}), source.ErrNoActiveDevice},
 		{"500 device not ready", spotifyapi.Error{Status: 500, Message: "Server error."}, source.ErrDeviceUnavailable},
 		{"502 device not ready", spotifyapi.Error{Status: 502, Message: "Bad gateway."}, source.ErrDeviceUnavailable},
+		{"api 404 no active device", &APIError{StatusCode: 404, Body: `{"error":{"message":"No active device found"}}`}, source.ErrNoActiveDevice},
+		{"api 403 premium", &APIError{StatusCode: 403, Body: `{"error":{"message":"Premium required"}}`}, source.ErrPremiumRequired},
+		{"api 403 scope", &APIError{StatusCode: 403, Body: `{"error":{"message":"Insufficient client scope"}}`}, source.ErrInsufficientScope},
+		{"api 403 restriction", &APIError{StatusCode: 403, Body: `{"error":{"message":"Restriction violated"}}`}, source.ErrPlaybackRestricted},
+		{"api 403 other", &APIError{StatusCode: 403, Body: `{"error":{"message":"Forbidden"}}`}, nil},
+		{"api 500 device not ready", &APIError{StatusCode: 500, Body: "Server error"}, source.ErrDeviceUnavailable},
+		{"wrapped api 404", fmt.Errorf("queue: %w", &APIError{StatusCode: 404, Body: "x"}), source.ErrNoActiveDevice},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,8 +54,9 @@ func TestWrapPlayerError(t *testing.T) {
 			}
 			// The original Spotify error must stay inspectable.
 			var sErr spotifyapi.Error
-			if !errors.As(got, &sErr) {
-				t.Fatal("wrapped error should still unwrap to spotifyapi.Error")
+			var apiErr *APIError
+			if !errors.As(got, &sErr) && !errors.As(got, &apiErr) {
+				t.Fatal("wrapped error should still unwrap to spotifyapi.Error or *APIError")
 			}
 		})
 	}

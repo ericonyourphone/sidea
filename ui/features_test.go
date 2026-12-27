@@ -246,3 +246,44 @@ func TestStartupVolumeFailureIsVisibleAndMovesNothing(t *testing.T) {
 		t.Fatalf("busy = %v, notice = %q", m.actionBusy, m.notice)
 	}
 }
+
+func TestMoveUpAndWheelUpReturnPaginationCmd(t *testing.T) {
+	cases := []struct {
+		name string
+		rows int
+		msg  tea.Msg
+	}{
+		{"up", 10, tea.KeyMsg{Type: tea.KeyUp}},
+		{"pgup", 4, tea.KeyMsg{Type: tea.KeyPgUp}},
+		{"wheel up", 10, tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp, X: 90, Y: 10}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := launched()
+			m.width, m.height = 140, 30
+			m.browsing = true
+			m.collectionID = "playlist:p1"
+			m.rows = make([]row, tc.rows)
+			for i := range m.rows {
+				m.rows[i] = row{track: source.Track{ID: "t", Name: "Song"}}
+			}
+			m.total = 50
+			m.rowIndex = tc.rows - 1
+			m, cmd := update(t, m, tc.msg)
+			if !m.loading || cmd == nil {
+				t.Fatalf("loading = %v, cmd nil = %v; expected pagination cmd when moving inside last 5 rows", m.loading, cmd == nil)
+			}
+		})
+	}
+}
+
+func TestUpdateMsgSetsNewVersion(t *testing.T) {
+	m, _ := launched()
+	m, _ = update(t, m, updateMsg{version: "0.2.0"})
+	if m.NewVersion() != "0.2.0" {
+		t.Fatalf("NewVersion() = %q, want 0.2.0", m.NewVersion())
+	}
+	if !strings.Contains(m.notice, "0.2.0") {
+		t.Fatalf("notice = %q, want version mention", m.notice)
+	}
+}

@@ -185,7 +185,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			return 1
 		}
-		if fm, ok := final.(app.Model); ok && fm.NewVersion() != "" {
+		if fm, ok := final.(ui.Model); ok && fm.NewVersion() != "" {
 			fmt.Println(newVersionLine(fm.NewVersion()))
 		}
 		return 0
@@ -404,6 +404,7 @@ func newSource() (*myspotify.PlayerSource, bool) {
 				token, err = myauth.LoadToken(tokenPath)
 			} else if o := newOnboarding(); o.interactive {
 				runAuthFlow(o, authOptions{}, true)
+				clientID = effectiveClientID()
 				token, err = myauth.LoadToken(tokenPath)
 			}
 		}

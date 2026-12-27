@@ -78,7 +78,7 @@ func (o onboarding) chooseClientID(opts authOptions, env, configured string) (st
 	case env != "":
 		return myauth.NormalizeClientID(env)
 	case configured != "" && configured != myauth.DefaultClientID:
-		fmt.Fprintf(o.out, "  Using your Spotify app (client ID %s…).\n", configured[:8])
+		fmt.Fprintf(o.out, "  Using your Spotify app (client ID %s…).\n", short(configured))
 		fmt.Fprintln(o.out, "  (run 'sidea auth --own' or '--shared' to change)")
 		return configured, nil
 	case !o.interactive:

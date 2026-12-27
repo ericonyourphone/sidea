@@ -1570,13 +1570,16 @@ func TestPlaylistPageFallsBackToLegacyTracksOn403(t *testing.T) {
 	})
 	mux.HandleFunc("/v1/playlists/p1/tracks", func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
-		fmt.Fprint(w, `{"items":[{"item":{"id":"t1","name":"S"}}],"total":60}`)
+		fmt.Fprint(w, `{"items":[{"track":{"id":"t1","name":"S"}}],"total":60}`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	tracks, total, err := newTestPlayerSource(srv.URL).PlaylistTracksPage(context.Background(), "p1", 50, 10)
 	if err != nil || total != 60 || len(tracks) != 1 {
 		t.Fatalf("fallback failed: %v %d %d", err, total, len(tracks))
+	}
+	if tracks[0].IsSeparator || tracks[0].ID != "t1" || tracks[0].Name != "S" {
+		t.Fatalf("legacy /tracks item decoded wrong: %+v", tracks[0])
 	}
 	if len(paths) != 2 || !strings.HasSuffix(paths[0], "/items") || !strings.HasSuffix(paths[1], "/tracks") {
 		t.Errorf("expected /items then /tracks, got %v", paths)

@@ -22,22 +22,30 @@ func wrapPlayerError(err error) error {
 	if err == nil {
 		return nil
 	}
+	var status int
+	var raw string
 	var sErr spotifyapi.Error
-	if !errors.As(err, &sErr) {
+	var apiErr *APIError
+	switch {
+	case errors.As(err, &sErr):
+		status, raw = sErr.Status, sErr.Message
+	case errors.As(err, &apiErr):
+		status, raw = apiErr.StatusCode, apiErr.Body
+	default:
 		return err
 	}
-	msg := strings.ToLower(sErr.Message)
+	msg := strings.ToLower(raw)
 	switch {
-	case sErr.Status == http.StatusNotFound:
+	case status == http.StatusNotFound:
 		// Any 404 from a player command means the target device isn't there.
 		return fmt.Errorf("%w: %w", source.ErrNoActiveDevice, err)
-	case sErr.Status == http.StatusForbidden && strings.Contains(msg, "premium"):
+	case status == http.StatusForbidden && strings.Contains(msg, "premium"):
 		return fmt.Errorf("%w: %w", source.ErrPremiumRequired, err)
-	case sErr.Status == http.StatusForbidden && strings.Contains(msg, "scope"):
+	case status == http.StatusForbidden && strings.Contains(msg, "scope"):
 		return fmt.Errorf("%w: %w", source.ErrInsufficientScope, err)
-	case sErr.Status == http.StatusForbidden && strings.Contains(msg, "restriction"):
+	case status == http.StatusForbidden && strings.Contains(msg, "restriction"):
 		return fmt.Errorf("%w: %w", source.ErrPlaybackRestricted, err)
-	case sErr.Status >= http.StatusInternalServerError:
+	case status >= http.StatusInternalServerError:
 		return fmt.Errorf("%w: %w", source.ErrDeviceUnavailable, err)
 	}
 	return err

@@ -44,6 +44,7 @@ release:
 # Homebrew: published to ericonyourphone/homebrew-sidea on each release.
 brews:
   - name: sidea
+    skip_upload: auto
     repository:
       owner: ericonyourphone
       name: homebrew-sidea
@@ -59,6 +60,7 @@ brews:
 # Scoop: published to ericonyourphone/scoop-sidea on each release.
 scoops:
   - name: sidea
+    skip_upload: auto
     repository:
       owner: ericonyourphone
       name: scoop-sidea

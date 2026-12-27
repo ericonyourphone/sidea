@@ -131,3 +131,17 @@ func TestParseAuthFlags(t *testing.T) {
 		t.Error("unknown flag should error")
 	}
 }
+
+func TestChooseClientIDShortConfiguredDoesNotPanic(t *testing.T) {
+	o, out, _ := newTestOnboarding("", true)
+	got, err := o.chooseClientID(authOptions{}, "", "abc")
+	if err != nil {
+		t.Fatalf("chooseClientID: %v", err)
+	}
+	if got != "abc" {
+		t.Fatalf("got %q, want %q", got, "abc")
+	}
+	if !strings.Contains(out.String(), "abc") {
+		t.Fatalf("expected short client ID in output, got %q", out.String())
+	}
+}

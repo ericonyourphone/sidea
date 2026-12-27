@@ -64,7 +64,15 @@ type apiFullPlaylist struct {
 }
 
 type apiPlaylistItem struct {
-	Item apiTrack `json:"item"`
+	Item  apiTrack `json:"item"`
+	Track apiTrack `json:"track"` // legacy /playlists/{id}/tracks shape
+}
+
+func (i apiPlaylistItem) media() apiTrack {
+	if i.Item.ID != "" || i.Item.URI != "" || i.Item.Name != "" || i.Item.Show != nil {
+		return i.Item
+	}
+	return i.Track
 }
 
 type apiTrack struct {
@@ -394,7 +402,7 @@ func (p *PlayerSource) PlaylistTracksPage(ctx context.Context, id string, offset
 		if full.Items != nil {
 			tracks := make([]source.Track, 0, len(full.Items.Items))
 			for _, item := range full.Items.Items {
-				tracks = append(tracks, listItemToSource(item.Item))
+				tracks = append(tracks, listItemToSource(item.media()))
 			}
 			return tracks, full.Items.Total, nil
 		}
@@ -420,7 +428,7 @@ func (p *PlayerSource) PlaylistTracksPage(ctx context.Context, id string, offset
 	}
 	tracks := make([]source.Track, 0, len(page.Items))
 	for _, item := range page.Items {
-		tracks = append(tracks, listItemToSource(item.Item))
+		tracks = append(tracks, listItemToSource(item.media()))
 	}
 	return tracks, page.Total, nil
 }

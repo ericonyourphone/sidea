@@ -29,6 +29,8 @@ def main():
     version = args.tag[1:]
     sums = {}
     for line in (args.assets / 'checksums.txt').read_text().splitlines():
+        if not line.strip():
+            continue
         digest, name = line.split()
         if not re.fullmatch(r'[0-9a-f]{64}', digest) or Path(name).name != name:
             raise ValueError('Invalid release checksum entry')
@@ -49,14 +51,35 @@ def main():
         current = api(endpoint)
         original = base64.b64decode(current['content']).decode()
         if filename.endswith('.rb'):
-            old = re.search(r'^  version "([^"]+)"', original, re.M).group(1)
-            updated = original.replace(old, version)
+            version_match = re.search(r'^(\s*version\s+")([^"]+)(")', original, re.M)
+            if not version_match:
+                raise ValueError('Could not find version line in Homebrew formula')
+            old = version_match.group(2)
+            updated = re.sub(
+                r'^(\s*version\s+")[^"]+(")',
+                lambda m: f'{m.group(1)}{version}{m.group(2)}',
+                original,
+                count=1,
+                flags=re.M,
+            )
             def replace_hash(match):
-                name = match.group(1).rsplit('/', 1)[-1]
-                return f'url "{match.group(1)}"\n      sha256 "{sums[name]}"'
-            updated, count = re.subn(r'url "([^"]+)"\s+sha256 "[0-9a-f]+"', replace_hash, updated)
+                url = re.sub(
+                    rf'/releases/download/v{re.escape(old)}/',
+                    f'/releases/download/{args.tag}/',
+                    match.group(1),
+                )
+                url = re.sub(
+                    rf'(sidea_){re.escape(old)}(_)',
+                    rf'\g<1>{version}\g<2>',
+                    url,
+                )
+                name = url.rsplit('/', 1)[-1]
+                if name not in sums:
+                    raise ValueError(f'Unexpected Homebrew archive name: {name}')
+                return f'url "{url}"{match.group(2)}sha256 "{sums[name]}"'
+            updated, count = re.subn(r'url "([^"]+)"(\s+)sha256 "[0-9a-f]+"', replace_hash, updated)
             if count != 4:
-                raise ValueError('Expected four Homebrew platform URLs')
+                raise ValueError(f'Expected four Homebrew platform URLs, found {count}')
         else:
             manifest = json.loads(original)
             manifest['version'] = version
