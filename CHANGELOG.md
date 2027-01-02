@@ -1,5 +1,11 @@
 # Side A changes
 
+## 0.1.3
+
+- Add the `retro82` color theme (deep midnight navy background, sunset peach
+  accent, warm cream text/cassette label, and retro seafoam-teal secondary
+  tones).
+
 ## 0.1.2
 
 - Add **Play Top Songs** and once-per-launch 100% startup volume to the active
