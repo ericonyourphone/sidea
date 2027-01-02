@@ -71,6 +71,11 @@ var Themes = map[string]Palette{
 		TextSec: "#908CAA", TextDim: "#6E6A86", Border: "#403D52", Error: "#EB6F92",
 		ModeSearch: "#F6C177", ModeFilter: "#C4A7E7", Overlay: "#12101A",
 	},
+	"retro82": {
+		Accent: "#FAA968", Bg: "#00172E", Surface: "#0B2C45", Text: "#F6DCAC",
+		TextSec: "#8CBFB8", TextDim: "#57898A", Border: "#235266", Error: "#F85525",
+		ModeSearch: "#E97B3C", ModeFilter: "#35A2A7", Overlay: "#000F1F",
+	},
 }
 
 // ThemeNames returns the built-in theme names, sorted.

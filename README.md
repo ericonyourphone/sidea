@@ -3,7 +3,7 @@
 *A cassette for your Spotify.*
 
 A terminal Spotify player with a pixel cassette, separate library, track
-controls, queue, a live centered spectrum, and eight color themes.
+controls, queue, a live centered spectrum, and nine color themes.
 
 Built for macOS and Spotify Premium. It also builds and runs on Windows
 (see below); Windows audio output has had less testing than macOS.
@@ -158,8 +158,8 @@ has focus.
 ## Themes and settings
 
 Themes: Spotify, Catppuccin Mocha, Catppuccin Latte, Gruvbox, Tokyo Night,
-Nord, Dracula, and Rosé Pine. The cassette, controls, text, and spectrum
-all use the active palette. `t` and `:theme`
+Nord, Dracula, Rosé Pine, and Retro82. The cassette, controls, text, and
+spectrum all use the active palette. `t` and `:theme`
 persist the theme in Side A's own settings.
 
 Settings and authentication are stored under `~/.config/sidea/` (or
